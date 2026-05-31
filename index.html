@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Виртуальная галерея</title>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0d0b08;font-family:'Georgia',serif;overflow:hidden;color:#e8dcc8;user-select:none}
+canvas{display:block}
+
+#start-screen{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 40%,#1a1408 0%,#060503 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:200;transition:opacity 1s ease}
+#start-screen.hidden{opacity:0;pointer-events:none}
+.orn{width:88px;height:88px;margin-bottom:1.5em;opacity:.7}
+.mtitle{font-size:clamp(1.8rem,4.5vw,3.2rem);font-weight:400;letter-spacing:.45em;text-transform:uppercase;color:#c8a84b;text-shadow:0 0 50px rgba(200,168,75,.3);margin-bottom:2.6em}
+.ebtn{padding:13px 52px;background:transparent;border:1px solid #c8a84b;color:#c8a84b;font-family:'Georgia',serif;font-size:.88rem;letter-spacing:.35em;text-transform:uppercase;cursor:pointer;transition:all .35s}
+.ebtn:hover{background:#c8a84b;color:#0d0b08}
+.shints{margin-top:2.8em;font-size:.66rem;color:#3a2e1a;letter-spacing:.1em;text-align:center;line-height:2.1}
+
+#nav-ui{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
+#nav-ui.active{display:block}
+
+#crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:20px;height:20px}
+#crosshair::before,#crosshair::after{content:'';position:absolute;border-radius:1px;background:rgba(255,255,255,.65);transition:background .15s}
+#crosshair::before{width:2px;height:100%;left:50%;transform:translateX(-50%)}
+#crosshair::after{width:100%;height:2px;top:50%;transform:translateY(-50%)}
+#crosshair.on-art::before,#crosshair.on-art::after{background:#c8a84b}
+#crosshair.place::before,#crosshair.place::after{background:rgba(100,200,120,.85)}
+
+#room-name{position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:.68rem;letter-spacing:.28em;text-transform:uppercase;color:rgba(200,168,75,.6);text-shadow:0 1px 8px rgba(0,0,0,.6)}
+
+#nav-btns{position:absolute;top:16px;left:20px;display:none;gap:8px;pointer-events:all}
+#nav-btns.show{display:flex}
+.nbtn{padding:7px 16px;background:rgba(8,6,3,.78);border:1px solid rgba(200,168,75,.22);color:rgba(200,168,75,.62);font-family:'Georgia',serif;font-size:.68rem;letter-spacing:.14em;cursor:pointer;transition:all .25s;text-transform:uppercase;pointer-events:all}
+.nbtn:hover{background:rgba(200,168,75,.1);color:#c8a84b;border-color:rgba(200,168,75,.4)}
+
+#place-bar{position:absolute;bottom:55px;left:50%;transform:translateX(-50%);background:rgba(8,6,3,.9);border:1px solid rgba(100,200,120,.28);padding:9px 22px;font-size:.72rem;letter-spacing:.1em;color:rgba(120,200,120,.85);display:none;white-space:nowrap;backdrop-filter:blur(8px)}
+#place-bar.show{display:block}
+#nav-hints{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-size:.63rem;letter-spacing:.1em;color:rgba(200,168,75,.28);text-align:center}
+
+#minimap{position:absolute;bottom:20px;right:20px;width:150px;height:150px;background:rgba(6,4,2,.82);border:1px solid rgba(200,168,75,.18);border-radius:3px;overflow:hidden}
+
+/* ── INFO PANEL ── */
+#info-panel{position:fixed;top:0;right:0;bottom:0;width:490px;background:rgba(7,5,2,.97);border-left:1px solid rgba(200,168,75,.22);z-index:60;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .45s cubic-bezier(.4,0,.2,1);backdrop-filter:blur(20px)}
+#info-panel.open{transform:translateX(0)}
+#info-img-wrap{width:100%;height:265px;background:#0f0d0a;flex-shrink:0;position:relative;display:flex;align-items:center;justify-content:center}
+#info-art-img{max-width:100%;max-height:265px;object-fit:contain;display:none}
+.iph{font-size:3.5rem;color:#1e1a10;position:absolute}
+.ibody{flex:1;padding:24px 28px;overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.ibody::-webkit-scrollbar{width:3px}
+.ibody::-webkit-scrollbar-thumb{background:rgba(200,168,75,.22)}
+.gold-bar{width:34px;height:1px;background:#c8a84b;flex-shrink:0}
+#i-title{font-size:1.42rem;line-height:1.3;color:#ede8d8}
+#i-author{font-size:.83rem;color:#c8a84b;letter-spacing:.08em}
+.imeta{display:flex;gap:18px;flex-wrap:wrap}
+.imeta span{font-size:.74rem;color:#5a4820;letter-spacing:.06em}
+.idivider{height:1px;background:rgba(200,168,75,.1);flex-shrink:0}
+#i-desc{font-size:.85rem;color:#7a6840;line-height:1.9;white-space:pre-wrap;min-height:40px;font-style:italic}
+.edit-fields{display:flex;flex-direction:column;gap:10px}
+.efl{font-size:.6rem;letter-spacing:.18em;color:#4a3818;text-transform:uppercase;margin-bottom:3px}
+.efi,.efta{background:rgba(200,168,75,.04);border:1px solid rgba(200,168,75,.15);padding:8px 11px;color:#e8dcc8;font-family:'Georgia',serif;font-size:.84rem;width:100%;transition:border-color .2s;resize:none}
+.efi:focus,.efta:focus{outline:none;border-color:rgba(200,168,75,.4)}
+.efta{height:130px;line-height:1.75}
+.efrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.iactions{padding:16px 28px;border-top:1px solid rgba(200,168,75,.1);display:flex;gap:9px;flex-shrink:0}
+.ibtn{flex:1;padding:10px 5px;background:transparent;border:1px solid rgba(200,168,75,.25);color:rgba(200,168,75,.7);font-family:'Georgia',serif;font-size:.68rem;letter-spacing:.14em;cursor:pointer;transition:all .25s;text-transform:uppercase}
+.ibtn:hover{background:rgba(200,168,75,.09);color:#c8a84b}
+.ibtn.pri{background:rgba(200,168,75,.09);border-color:rgba(200,168,75,.4)}
+.ibtn.sav{background:rgba(80,160,80,.1);border-color:rgba(80,160,80,.32);color:rgba(120,200,120,.8)}
+.ibtn.del{border-color:rgba(180,55,55,.28);color:rgba(180,55,55,.62)}
+.ibtn.del:hover{background:rgba(180,55,55,.09);color:#b44040}
+
+/* ── EDITOR PANEL ── */
+#ed-panel{position:fixed;top:0;left:0;bottom:0;width:325px;background:rgba(7,5,2,.97);border-right:1px solid rgba(200,168,75,.22);z-index:60;display:flex;flex-direction:column;transform:translateX(-100%);transition:transform .45s cubic-bezier(.4,0,.2,1);backdrop-filter:blur(20px)}
+#ed-panel.open{transform:translateX(0)}
+.edh{padding:22px 20px 14px;border-bottom:1px solid rgba(200,168,75,.1)}
+.edh h2{font-size:.8rem;font-weight:400;letter-spacing:.3em;text-transform:uppercase;color:#c8a84b}
+.edh p{font-size:.66rem;color:#3a2c14;margin-top:4px;letter-spacing:.07em}
+.edbody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.edbody::-webkit-scrollbar{width:3px}
+.edbody::-webkit-scrollbar-thumb{background:rgba(200,168,75,.18)}
+.upzone{border:1px dashed rgba(200,168,75,.28);padding:18px;text-align:center;cursor:pointer;transition:all .25s;border-radius:2px}
+.upzone:hover{border-color:rgba(200,168,75,.55);background:rgba(200,168,75,.03)}
+.upzone input{display:none}
+.uzi{font-size:1.8rem;color:#3a2c14;margin-bottom:6px}
+.uzt{font-size:.68rem;color:#4a3818;letter-spacing:.07em;line-height:1.6}
+.invsec h3{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:#4a3818;margin-bottom:7px}
+.invgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.invitem{aspect-ratio:3/2;background:#1a1610;border:2px solid transparent;cursor:pointer;overflow:hidden;transition:border-color .2s;position:relative}
+.invitem img{width:100%;height:100%;object-fit:cover;display:block}
+.invitem.sel{border-color:#c8a84b}
+.invitem:hover{border-color:rgba(200,168,75,.35)}
+.invdel{position:absolute;top:2px;right:2px;width:16px;height:16px;background:rgba(0,0,0,.75);border:none;color:#888;cursor:pointer;font-size:9px;display:none;align-items:center;justify-content:center}
+.invitem:hover .invdel{display:flex}
+.invname{position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,.6);font-size:.52rem;color:#8a7a5a;padding:2px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edfooter{padding:13px;border-top:1px solid rgba(200,168,75,.1);display:flex;flex-direction:column;gap:7px}
+.edbtn{width:100%;padding:11px;background:transparent;border:1px solid rgba(200,168,75,.28);color:rgba(200,168,75,.7);font-family:'Georgia',serif;font-size:.7rem;letter-spacing:.2em;cursor:pointer;transition:all .25s;text-transform:uppercase}
+.edbtn:hover{background:rgba(200,168,75,.09);color:#c8a84b}
+.edbtn.pri{background:rgba(200,168,75,.09);border-color:rgba(200,168,75,.45)}
+.edbtn:disabled{opacity:.25;cursor:not-allowed}
+
+/* ── PLACE DIALOG ── */
+#pdialog{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:100;display:none;align-items:center;justify-content:center;backdrop-filter:blur(5px)}
+#pdialog.open{display:flex}
+.pdbox{background:#0d0b08;border:1px solid rgba(200,168,75,.28);padding:28px 30px;width:510px;max-width:92vw;max-height:90vh;overflow-y:auto}
+.pdbox h2{font-size:.78rem;font-weight:400;letter-spacing:.32em;text-transform:uppercase;color:#c8a84b;margin-bottom:20px}
+#pd-prev{width:100%;max-height:160px;object-fit:contain;background:#1a1610;margin-bottom:16px;display:block}
+.pdf{display:flex;flex-direction:column;gap:3px;margin-bottom:11px}
+.pdl{font-size:.6rem;letter-spacing:.17em;color:#4a3818;text-transform:uppercase}
+.pdi,.pdta{background:rgba(200,168,75,.04);border:1px solid rgba(200,168,75,.15);padding:8px 10px;color:#e8dcc8;font-family:'Georgia',serif;font-size:.84rem;width:100%;resize:none}
+.pdi:focus,.pdta:focus{outline:none;border-color:rgba(200,168,75,.4)}
+.pdta{height:100px;line-height:1.7}
+.pdrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pdacts{display:flex;gap:10px;margin-top:16px}
+.pdbtn{flex:1;padding:10px;font-family:'Georgia',serif;font-size:.7rem;letter-spacing:.14em;cursor:pointer;text-transform:uppercase;transition:opacity .2s}
+.pdbtn.can{background:transparent;border:1px solid rgba(255,255,255,.08);color:#4a3828}
+.pdbtn.con{background:rgba(200,168,75,.1);border:1px solid rgba(200,168,75,.38);color:#c8a84b}
+.pdbtn:hover{opacity:.78}
+
+/* storage notice */
+#store-notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(180,55,55,.88);padding:8px 18px;font-size:.72rem;color:#fff;letter-spacing:.08em;display:none;z-index:300;border-radius:2px}
+
+/* ── ROOT MODE ── */
+#root-btn{background:rgba(8,6,3,.78);border:1px solid rgba(200,168,75,.22);color:rgba(200,168,75,.45);font-family:'Georgia',serif;font-size:.68rem;letter-spacing:.14em;cursor:pointer;transition:all .25s;text-transform:uppercase;pointer-events:all;padding:7px 14px}
+#root-btn:hover{border-color:rgba(200,168,75,.5);color:#c8a84b}
+#root-btn.active{color:#e8b84b;border-color:rgba(232,184,75,.55);background:rgba(200,168,75,.08)}
+.root-only{display:none!important}
+body.root-mode .root-only{display:inline-flex!important}
+
+/* Root password dialog */
+#root-dialog{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:150;display:none;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+#root-dialog.open{display:flex}
+.rdbox{background:#0d0b08;border:1px solid rgba(200,168,75,.3);padding:34px 36px;width:360px;max-width:92vw;display:flex;flex-direction:column;gap:14px}
+.rdbox h2{font-size:.78rem;font-weight:400;letter-spacing:.34em;text-transform:uppercase;color:#c8a84b;margin-bottom:2px}
+.rdbox p{font-size:.68rem;color:#4a3818;letter-spacing:.06em}
+#root-pwd{background:rgba(200,168,75,.04);border:1px solid rgba(200,168,75,.18);padding:10px 13px;color:#e8dcc8;font-family:'Georgia',serif;font-size:.9rem;width:100%;outline:none;transition:border-color .2s}
+#root-pwd:focus{border-color:rgba(200,168,75,.45)}
+.rdacts{display:flex;gap:10px;margin-top:4px}
+.rdbtn{flex:1;padding:10px;font-family:'Georgia',serif;font-size:.7rem;letter-spacing:.16em;cursor:pointer;text-transform:uppercase;transition:all .25s}
+.rdbtn.can{background:transparent;border:1px solid rgba(255,255,255,.08);color:#4a3828}
+.rdbtn.ok{background:rgba(200,168,75,.1);border:1px solid rgba(200,168,75,.4);color:#c8a84b}
+.rdbtn:hover{opacity:.78}
+#rd-error{font-size:.66rem;color:#b44040;letter-spacing:.07em;text-align:center;min-height:1em}
+</style>
+</head>
+<body>
+
+<div id="start-screen">
+  <svg class="orn" viewBox="0 0 88 88" fill="none">
+    <circle cx="44" cy="44" r="37" stroke="#c8a84b" stroke-width="1" opacity=".4"/>
+    <polygon points="44,5 53,30 78,30 58,46 66,70 44,55 22,70 30,46 10,30 35,30" stroke="#c8a84b" stroke-width="1.2" fill="none" opacity=".7"/>
+    <circle cx="44" cy="44" r="7" stroke="#c8a84b" stroke-width=".8" fill="none" opacity=".45"/>
+  </svg>
+  <div class="mtitle">Виртуальная галерея</div>
+  <button class="ebtn" id="enter-btn">Войти</button>
+  <div class="shints">
+    WASD / стрелки — движение &nbsp;·&nbsp; мышь — обзор<br>
+    F — просмотр картины &nbsp;·&nbsp; ESC — меню
+  </div>
+</div>
+
+<div id="nav-ui">
+  <div id="nav-btns">
+    <button class="nbtn" id="exit-btn">✕ Выход</button>
+    <button class="nbtn root-only" id="ed-toggle">✎ Редактор</button>
+    <button id="root-btn">Root</button>
+  </div>
+  <div id="room-name">Главный Зал</div>
+  <div id="crosshair"></div>
+  <div id="place-bar">Колесо — высота · R — повернуть · Q/E — картина · SPACE — разместить · TAB — выход</div>
+  <div id="nav-hints">F — просмотр картины</div>
+  <div id="minimap"><canvas id="mm-canvas" width="150" height="150"></canvas></div>
+</div>
+
+<div id="info-panel">
+  <div id="info-img-wrap">
+    <span class="iph">🖼</span>
+    <img id="info-art-img" src="" alt="">
+  </div>
+  <div class="ibody">
+    <div class="gold-bar"></div>
+    <div id="info-view">
+      <div id="i-title">—</div>
+      <div id="i-author"></div>
+      <div class="imeta"><span id="i-year"></span><span id="i-medium"></span></div>
+      <div class="idivider"></div>
+      <div id="i-desc"></div>
+    </div>
+    <div id="info-edit" style="display:none">
+      <div class="edit-fields">
+        <div><div class="efl">Название</div><input class="efi" id="e-title" placeholder="Название произведения..."></div>
+        <div><div class="efl">Автор</div><input class="efi" id="e-author" placeholder="Имя художника..."></div>
+        <div class="efrow">
+          <div><div class="efl">Год</div><input class="efi" id="e-year" placeholder="Год..."></div>
+          <div><div class="efl">Техника</div><input class="efi" id="e-medium" placeholder="Масло, холст..."></div>
+        </div>
+        <div><div class="efl">Описание</div><textarea class="efta" id="e-desc" placeholder="Описание, история, значение произведения..."></textarea></div>
+      </div>
+    </div>
+  </div>
+  <div class="iactions">
+    <button class="ibtn" id="i-close">Закрыть</button>
+    <button class="ibtn pri root-only" id="i-edit">Редактировать</button>
+    <button class="ibtn sav" id="i-save" style="display:none">Сохранить</button>
+    <button class="ibtn del root-only" id="i-del">Удалить</button>
+  </div>
+</div>
+
+<div id="ed-panel">
+  <div class="edh"><h2>Редактор Галереи</h2><p>Загружайте и размещайте произведения</p></div>
+  <div class="edbody">
+    <label class="upzone" id="upzone">
+      <input type="file" id="file-in" accept="image/*" multiple>
+      <div class="uzi">＋</div>
+      <div class="uzt">Нажмите или перетащите изображения</div>
+    </label>
+    <div class="invsec">
+      <h3>Коллекция (<span id="inv-cnt">0</span>)</h3>
+      <div class="invgrid" id="inv-grid"></div>
+    </div>
+  </div>
+  <div class="edfooter">
+    <button class="edbtn pri" id="place-btn" disabled>➤ Разместить выбранную</button>
+    <button class="edbtn" id="ed-close">Закрыть редактор</button>
+  </div>
+</div>
+
+<div id="pdialog">
+  <div class="pdbox">
+    <h2>Сведения о произведении</h2>
+    <img id="pd-prev" src="" alt="">
+    <div class="pdf"><div class="pdl">Название</div><input class="pdi" id="pd-title" placeholder="Введите название..."></div>
+    <div class="pdf"><div class="pdl">Автор</div><input class="pdi" id="pd-author" placeholder="Имя художника..."></div>
+    <div class="pdrow">
+      <div class="pdf"><div class="pdl">Год</div><input class="pdi" id="pd-year" placeholder="Год..."></div>
+      <div class="pdf"><div class="pdl">Техника</div><input class="pdi" id="pd-medium" placeholder="Масло, холст..."></div>
+    </div>
+    <div class="pdrow">
+      <div class="pdf"><div class="pdl">Ширина (ед.)</div><input class="pdi" id="pd-w" type="number" step="0.1" value="2.2" min="0.5" max="5.5"></div>
+      <div class="pdf"><div class="pdl">Высота (ед.)</div><input class="pdi" id="pd-h" type="number" step="0.1" value="1.7" min="0.5" max="4.5"></div>
+    </div>
+    <div class="pdf"><div class="pdl">Описание</div><textarea class="pdta" id="pd-desc" placeholder="Краткое описание..."></textarea></div>
+    <div class="pdacts">
+      <button class="pdbtn can" id="pd-cancel">Отмена</button>
+      <button class="pdbtn con" id="pd-ok">Разместить картину</button>
+    </div>
+  </div>
+</div>
+
+<div id="store-notice">Ошибка сохранения — файл слишком большой или хранилище недоступно</div>
+
+<div id="root-dialog">
+  <div class="rdbox">
+    <h2>Root режим</h2>
+    <p>Введите пароль для доступа к управлению картинами</p>
+    <input type="password" id="root-pwd" placeholder="Пароль..." autocomplete="off">
+    <div id="rd-error"></div>
+    <div class="rdacts">
+      <button class="rdbtn can" id="rd-cancel">Отмена</button>
+      <button class="rdbtn ok" id="rd-ok">Войти</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+// ═══════════════════════════════════════════
+// КОНСТАНТЫ
+// ═══════════════════════════════════════════
+const DOOR_W = 3.2, DOOR_H = 3.8, EYE_H = 1.7, SPD = 4.5;
+
+// Цвета Петровского барокко
+const CW  = 0xece5ce;   // стена — тёплый крем
+const CDd = 0x1c3828;   // дадо — глубокий зелёный
+const CG  = 0xb89038;   // золото
+const CP  = 0xf3f0e4;   // пилястра — белый
+const CCl = 0xdde5ee;   // потолок — голубоватый
+
+// ═══════════════════════════════════════════
+// РЕНДЕРЕР, СЦЕНА, КАМЕРА
+// ═══════════════════════════════════════════
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 1.5 вместо 2 — меньше пикселей
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = false;
+renderer.toneMapping = THREE.ReinhardToneMapping; // дешевле ACESFilmic
+renderer.toneMappingExposure = 1.2;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x100e0a);
+scene.fog = new THREE.Fog(0x100e0a, 28, 80);
+
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.05, 120);
+camera.position.set(0, EYE_H, 0);
+
+// ═══════════════════════════════════════════
+// ОБЩИЕ МАТЕРИАЛЫ (не пересоздаём на каждой стене)
+// ═══════════════════════════════════════════
+const MAT = {
+  wall:    new THREE.MeshStandardMaterial({ color: CW,       roughness: 0.9, side: THREE.DoubleSide }),
+  dado:    new THREE.MeshStandardMaterial({ color: CDd,      roughness: 0.92 }),
+  gold:    new THREE.MeshStandardMaterial({ color: CG,       roughness: 0.3, metalness: 0.7 }),
+  pilast:  new THREE.MeshStandardMaterial({ color: CP,       roughness: 0.87 }),
+  mold:    new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.88 }),
+  ceil:    new THREE.MeshStandardMaterial({ color: CCl,      roughness: 0.92 }),
+  frame:   new THREE.MeshStandardMaterial({ color: 0x1a1208, roughness: 0.5, metalness: 0.18 }),
+  goldFr:  new THREE.MeshStandardMaterial({ color: CG,       roughness: 0.28, metalness: 0.72 }),
+  ghost:   new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.52, depthWrite: false }),
+  ghostFr: new THREE.MeshStandardMaterial({ color: CG,       transparent: true, opacity: 0.35, depthWrite: false }),
+};
+
+// ═══════════════════════════════════════════
+// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ СОЗДАНИЯ ГЕОМЕТРИИ
+// ═══════════════════════════════════════════
+function addBox(sx, sy, sz, px, py, pz, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+  m.position.set(px, py, pz);
+  m.receiveShadow = false;
+  scene.add(m);
+  return m;
+}
+function addPlane(w, h, px, py, pz, ry, mat) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(px, py, pz);
+  m.rotation.y = ry;
+  m.receiveShadow = false;
+  scene.add(m);
+  return m;
+}
+
+// ═══════════════════════════════════════════
+// ПАРКЕТНАЯ ТЕКСТУРА (ёлочка)
+// ═══════════════════════════════════════════
+function makeParquet() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const ctx = c.getContext('2d');
+  const bw = 40, bl = 96;
+  for (let r = 0; r < 12; r++) {
+    for (let cc = 0; cc < 12; cc++) {
+      const lx = cc * bl + (r % 2) * (bl / 2);
+      const ly = r * bw;
+      const light = (r + cc) % 2 === 0;
+      const base = light ? 152 : 128;
+      ctx.save();
+      ctx.translate(lx + bl / 2, ly + bw / 2);
+      ctx.rotate(r % 2 === 0 ? 0 : Math.PI / 2);
+      ctx.fillStyle = `rgb(${base+~~(Math.random()*22)},${base-18+~~(Math.random()*14)},${base-36+~~(Math.random()*10)})`;
+      ctx.fillRect(-bl / 2, -bw / 2, bl, bw);
+      ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-bl / 2, -bw / 2, bl, bw);
+      ctx.restore();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(5, 5);
+  return t;
+}
+const parquetTex = makeParquet();
+const MAT_FLOOR = new THREE.MeshStandardMaterial({ map: parquetTex, roughness: 0.7 });
+
+// ═══════════════════════════════════════════
+// ЗАЛЫ И КОЛЛИЗИИ
+// ═══════════════════════════════════════════
+const ROOMS = [
+  { id:'central', x0:-10, x1:10,  z0:-10, z1:10,  h:6.5, name:'Главный Зал'        },
+  { id:'north',   x0:-8,  x1:8,   z0:-28, z1:-10, h:5.5, name:'Северная Галерея'   },
+  { id:'south',   x0:-8,  x1:8,   z0:10,  z1:28,  h:5.5, name:'Южная Галерея'      },
+  { id:'east',    x0:10,  x1:28,  z0:-8,  z1:8,   h:5.5, name:'Восточная Галерея'  },
+  { id:'west',    x0:-28, x1:-10, z0:-8,  z1:8,   h:5.5, name:'Западная Галерея'   },
+  { id:'north2',  x0:-8,  x1:8,   z0:-46, z1:-28, h:5.5, name:'Северный Зал'       },
+  { id:'south2',  x0:-8,  x1:8,   z0:28,  z1:46,  h:5.5, name:'Южный Зал'          },
+  { id:'east2',   x0:28,  x1:46,  z0:-8,  z1:8,   h:5.5, name:'Восточный Зал'      },
+  { id:'west2',   x0:-46, x1:-28, z0:-8,  z1:8,   h:5.5, name:'Западный Зал'       },
+];
+
+const NAV = [
+  // основные залы
+  { x0:-9.5,  x1:9.5,  z0:-9.5,  z1:9.5  },
+  { x0:-7.5,  x1:7.5,  z0:-27.5, z1:-9.5 },
+  { x0:-7.5,  x1:7.5,  z0:9.5,   z1:27.5 },
+  { x0:9.5,   x1:27.5, z0:-7.5,  z1:7.5  },
+  { x0:-27.5, x1:-9.5, z0:-7.5,  z1:7.5  },
+  // проёмы центральных залов
+  { x0:-1.1,  x1:1.1,  z0:-10.5, z1:-9.5 },
+  { x0:-1.1,  x1:1.1,  z0:9.5,   z1:10.5 },
+  { x0:9.5,   x1:10.5, z0:-1.1,  z1:1.1  },
+  { x0:-10.5, x1:-9.5, z0:-1.1,  z1:1.1  },
+  // новые дальние залы
+  { x0:-7.5,  x1:7.5,  z0:-45.5, z1:-27.5 },
+  { x0:-7.5,  x1:7.5,  z0:27.5,  z1:45.5  },
+  { x0:27.5,  x1:45.5, z0:-7.5,  z1:7.5   },
+  { x0:-45.5, x1:-27.5,z0:-7.5,  z1:7.5   },
+  // проёмы между галереями и дальними залами
+  { x0:-1.1,  x1:1.1,  z0:-28.5, z1:-27.5 },
+  { x0:-1.1,  x1:1.1,  z0:27.5,  z1:28.5  },
+  { x0:27.5,  x1:28.5, z0:-1.1,  z1:1.1   },
+  { x0:-28.5, x1:-27.5,z0:-1.1,  z1:1.1   },
+];
+function validPos(x, z) { return NAV.some(n => x >= n.x0 && x <= n.x1 && z >= n.z0 && z <= n.z1); }
+
+// Проёмы в стенах
+const DOORS = [
+  { axis:'z', coord:-10, from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'z', coord:10,  from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'x', coord:10,  from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'x', coord:-10, from:-DOOR_W/2, to:DOOR_W/2 },
+  // проёмы в дальние залы
+  { axis:'z', coord:-28, from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'z', coord:28,  from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'x', coord:28,  from:-DOOR_W/2, to:DOOR_W/2 },
+  { axis:'x', coord:-28, from:-DOOR_W/2, to:DOOR_W/2 },
+];
+function getDoor(axis, coord) {
+  return DOORS.find(d => d.axis === axis && Math.abs(d.coord - coord) < 0.1) || null;
+}
+
+// ═══════════════════════════════════════════
+// БАРОЧНЫЙ ДЕКОР СТЕНЫ
+// axis: 'z'|'x', coord: координата стены
+// from→to: диапазон вдоль стены
+// roomH: высота, facingIn: +1 или -1 (направление интерьера)
+// ═══════════════════════════════════════════
+function barockDecor(axis, coord, from, to, roomH, facingIn) {
+  const W = to - from;
+  const cx = (from + to) / 2;
+
+  // wb: разместить элемент на стене
+  // sAlg=размер вдоль стены, sH=высота, sD=глубина (перпендикулярно стене)
+  // oAlg=смещение от центра стены, oY=y-центр элемента
+  function wb(sAlg, sH, sD, oAlg, oY, mat) {
+    // Back face чуть заглублена в стену (eps), front face = sD-eps наружу
+    const eps = 0.005;
+    const cOff = facingIn * (sD / 2 + eps);
+    if (axis === 'z') {
+      addBox(sAlg, sH, sD, cx + oAlg, oY, coord + cOff, mat);
+    } else {
+      addBox(sD, sH, sAlg, coord + cOff, oY, cx + oAlg, mat);
+    }
+  }
+
+  const dH = 1.12; // высота дадо
+
+  // Плинтус (золото)
+  wb(W, 0.1, 0.048, 0, 0.05, MAT.gold);
+  // Дадо (зелёная панель)
+  wb(W, dH, 0.032, 0, dH / 2, MAT.dado);
+  // Золотая планка сверху дадо
+  wb(W, 0.07, 0.055, 0, dH + 0.035, MAT.gold);
+  // Карниз (верх стены)
+  wb(W, 0.26, 0.13, 0, roomH - 0.13, MAT.mold);
+  // Золотая полоска под карнизом
+  wb(W, 0.038, 0.14, 0, roomH - 0.28, MAT.gold);
+
+  // Пилястры
+  const pW = 0.24, pD = 0.068;
+  const nPil = Math.max(2, Math.round(W / 3.8) + 1);
+  const step = W / (nPil - 1);
+  const pilH = roomH - 0.26;
+
+  for (let i = 0; i < nPil; i++) {
+    const oL = -W / 2 + i * step;
+    wb(pW, pilH, pD, oL, pilH / 2 + 0.01, MAT.pilast);
+    // Капитель
+    wb(pW + 0.1, 0.19, pD + 0.016, oL, pilH + 0.005, MAT.mold);
+    // Золотая горизонталь капители
+    wb(pW + 0.12, 0.032, pD + 0.02, oL, pilH + 0.095, MAT.gold);
+  }
+}
+
+// ═══════════════════════════════════════════
+// СТРОИТЕЛЬ СТЕНЫ (с проёмом или без)
+// ═══════════════════════════════════════════
+const wallColliders = []; // для raycasting размещения
+
+// КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ: правильные углы поворота плоскостей
+// PlaneGeometry default normal = +Z. После Ry(θ) normal = (sinθ, 0, cosθ)
+// z-стена facing +z: ry=0    facing -z: ry=PI
+// x-стена facing +x: ry=PI/2  facing -x: ry=-PI/2
+function wallRy(axis, facingIn) {
+  if (axis === 'z') return facingIn > 0 ? 0 : Math.PI;
+  return facingIn > 0 ? Math.PI / 2 : -Math.PI / 2;
+}
+
+function buildSeg(axis, coord, segFrom, segTo, roomH, facingIn) {
+  const W = segTo - segFrom;
+  if (W < 0.05) return;
+  const cAlg = (segFrom + segTo) / 2;
+  const ry = wallRy(axis, facingIn);
+  let m;
+  if (axis === 'z') m = addPlane(W, roomH, cAlg, roomH / 2, coord, ry, MAT.wall);
+  else              m = addPlane(W, roomH, coord, roomH / 2, cAlg, ry, MAT.wall);
+  m.userData.isWall = true;
+  wallColliders.push(m);
+  barockDecor(axis, coord, segFrom, segTo, roomH, facingIn);
+}
+
+function buildWall(axis, coord, from, to, roomH, facingIn, door) {
+  if (!door) { buildSeg(axis, coord, from, to, roomH, facingIn); return; }
+
+  const dF = Math.max(from, door.from);
+  const dT = Math.min(to, door.to);
+
+  // Левый и правый сегменты
+  buildSeg(axis, coord, from, dF, roomH, facingIn);
+  buildSeg(axis, coord, dT, to,  roomH, facingIn);
+
+  // Сегмент НАД проёмом
+  const abH = roomH - DOOR_H;
+  if (abH > 0.1) {
+    const cAlg = (dF + dT) / 2;
+    const segW = dT - dF;
+    const ry = wallRy(axis, facingIn);
+    let m;
+    if (axis === 'z') m = addPlane(segW, abH, cAlg, DOOR_H + abH / 2, coord, ry, MAT.wall);
+    else              m = addPlane(segW, abH, coord, DOOR_H + abH / 2, cAlg, ry, MAT.wall);
+    m.userData.isWall = true;
+    wallColliders.push(m);
+  }
+
+  // Арка (полутор + золотой обод)
+  // TorusGeometry по умолчанию кольцо в плоскости XY (вертикально, Y=вверх).
+  // Это УЖЕ правильная ориентация для арки над дверью.
+  // z-стены: доп. поворот не нужен.
+  // x-стены: Ry(+90°) переносит кольцо из плоскости XY в плоскость ZY.
+  const r = (dT - dF) / 2 * 0.92;
+  const cAlg = (dF + dT) / 2;
+  [
+    { radius: r,        tube: 0.095, mat: MAT.mold },
+    { radius: r + 0.05, tube: 0.038, mat: MAT.gold },
+  ].forEach(({ radius, tube, mat }) => {
+    const tor = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, tube, 12, 36, Math.PI),
+      mat
+    );
+    if (axis === 'z') {
+      // Арка в плоскости XY — span по X, пик по +Y. Поворот не нужен.
+      tor.position.set(cAlg, DOOR_H, coord + facingIn * 0.07);
+    } else {
+      // Поворачиваем кольцо XY → ZY, чтобы арка span по Z.
+      tor.rotation.y = Math.PI / 2;
+      tor.position.set(coord + facingIn * 0.07, DOOR_H, cAlg);
+    }
+    scene.add(tor);
+  });
+
+  // ── Пилоны (колонны) по бокам проёма ──
+  const pylonW = 0.3, pylonD = 0.1;
+  const pylonH = DOOR_H;
+  const pylonOff = facingIn * (pylonD / 2 + 0.005);
+  for (const side of [-1, 1]) {
+    const oAlg = side * ((dT - dF) / 2 + pylonW / 2);
+    if (axis === 'z') {
+      addBox(pylonW, pylonH, pylonD, cAlg + oAlg, pylonH / 2, coord + pylonOff, MAT.pilast);
+      // Капитель пилона
+      addBox(pylonW + 0.1, 0.18, pylonD + 0.02, cAlg + oAlg, pylonH + 0.01, coord + pylonOff, MAT.mold);
+      addBox(pylonW + 0.14, 0.032, pylonD + 0.04, cAlg + oAlg, pylonH + 0.1, coord + pylonOff, MAT.gold);
+    } else {
+      addBox(pylonD, pylonH, pylonW, coord + pylonOff, pylonH / 2, cAlg + oAlg, MAT.pilast);
+      addBox(pylonD + 0.02, 0.18, pylonW + 0.1, coord + pylonOff, pylonH + 0.01, cAlg + oAlg, MAT.mold);
+      addBox(pylonD + 0.04, 0.032, pylonW + 0.14, coord + pylonOff, pylonH + 0.1, cAlg + oAlg, MAT.gold);
+    }
+  }
+
+  // ── Горизонтальный импост (перемычка над прямоугольной частью проёма) ──
+  const impW = dT - dF + pylonW * 2;
+  const impH = 0.12, impD = 0.1;
+  const impOff = facingIn * (impD / 2 + 0.005);
+  if (axis === 'z') {
+    addBox(impW, impH, impD, cAlg, DOOR_H + impH / 2, coord + impOff, MAT.mold);
+    addBox(impW + 0.04, 0.032, impD + 0.02, cAlg, DOOR_H + impH + 0.016, coord + impOff, MAT.gold);
+  } else {
+    addBox(impD, impH, impW, coord + impOff, DOOR_H + impH / 2, cAlg, MAT.mold);
+    addBox(impD + 0.02, 0.032, impW + 0.04, coord + impOff, DOOR_H + impH + 0.016, cAlg, MAT.gold);
+  }
+
+  // ── Порог / золотой плинтус в проёме ──
+  if (axis === 'z') addBox(dT - dF, 0.06, impD, cAlg, 0.03, coord + impOff, MAT.gold);
+  else              addBox(impD, 0.06, dT - dF, coord + impOff, 0.03, cAlg, MAT.gold);
+}
+
+// ═══════════════════════════════════════════
+// ПОСТРОИТЬ ЗАЛЫ
+// ═══════════════════════════════════════════
+function buildRoom(r) {
+  const { x0, x1, z0, z1, h } = r;
+  const fw = x1 - x0, fd = z1 - z0;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+
+  // Пол
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), MAT_FLOOR);
+  fl.rotation.x = -Math.PI / 2;
+  fl.position.set(cx, 0, cz);
+  scene.add(fl);
+
+  // Потолок
+  const cl = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), MAT.ceil);
+  cl.rotation.x = Math.PI / 2;
+  cl.position.set(cx, h, cz);
+  scene.add(cl);
+
+  // Потолочный медальон
+  const mR = Math.min(fw, fd) * 0.11;
+  const gm = MAT.gold;
+  [mR, mR * 0.55].forEach(radius => {
+    const tor = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.07, 6, 32), gm);
+    tor.rotation.x = Math.PI / 2;
+    tor.position.set(cx, h - 0.02, cz);
+    scene.add(tor);
+  });
+
+  // Стены (с проверкой на проём)
+  buildWall('z', z0, x0, x1, h,  1, getDoor('z', z0)); // север
+  buildWall('z', z1, x0, x1, h, -1, getDoor('z', z1)); // юг
+  buildWall('x', x1, z0, z1, h, -1, getDoor('x', x1)); // восток
+  buildWall('x', x0, z0, z1, h,  1, getDoor('x', x0)); // запад
+}
+
+ROOMS.forEach(buildRoom);
+
+// ═══════════════════════════════════════════
+// ОСВЕЩЕНИЕ — оптимизированное
+// ═══════════════════════════════════════════
+// Сильный фоновый свет — основное освещение зала
+scene.add(new THREE.HemisphereLight(0xfff8e8, 0x6a5030, 3.5));
+
+// 1–2 точечных источника на зал (вместо прежних 3–5)
+const fixMat = new THREE.MeshStandardMaterial({ color: 0x1e1a0a, metalness: 0.85, roughness: 0.25 });
+ROOMS.forEach(({ x0, x1, z0, z1, h }) => {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const fw = x1 - x0, fd = z1 - z0;
+  const ly = h - 0.3;
+
+  // Главный зал — 2 точки, галереи и новые залы — 1 центральная
+  const pts = fw > 18 && fd > 18
+    ? [[cx - fw*0.22, cz - fd*0.22], [cx + fw*0.22, cz + fd*0.22]]
+    : [[cx, cz]];
+
+  pts.forEach(([lx, lz]) => {
+    const pl = new THREE.PointLight(0xfff5dc, 14, 38, 1.4);
+    pl.position.set(lx, ly, lz);
+    scene.add(pl);
+
+    const fix = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.18, 0.16, 8), fixMat);
+    fix.position.set(lx, ly + 0.02, lz);
+    scene.add(fix);
+  });
+});
+
+// ═══════════════════════════════════════════
+// ДЕКОР — НАСТЕННЫЕ ПОДСВЕЧНИКИ
+// ═══════════════════════════════════════════
+
+// Материалы декора
+const MAT_MARB  = new THREE.MeshStandardMaterial({ color: 0xe8e0d4, roughness: 0.32, metalness: 0.04 });
+const MAT_IRON  = new THREE.MeshStandardMaterial({ color: 0x1a1610, roughness: 0.42, metalness: 0.70 });
+const MAT_GOLD2 = new THREE.MeshStandardMaterial({ color: 0xb89038, roughness: 0.22, metalness: 0.78 });
+const MAT_CANDLE= new THREE.MeshStandardMaterial({ color: 0xf5f0e8, roughness: 0.95 });
+const MAT_FLAME = new THREE.MeshStandardMaterial({ color: 0xff9922, emissive: 0xff6600, emissiveIntensity: 1.4, roughness: 0.6 });
+
+
+// ── Настенный подсвечник ─────────────────────
+// (x, y, z) — позиция на поверхности стены
+// (nx, nz)  — нормаль стены (направление в зал)
+function makeSconce(x, y, z, nx, nz) {
+  const g = new THREE.Group();
+
+  // Декоративная пластина (на стене, z=0 = стена)
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.30, 0.04), MAT_IRON);
+  plate.position.set(0, 0, -0.02);
+  g.add(plate);
+  // Рельефная рамочка пластины
+  const plateRim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.34, 0.025), MAT_GOLD2);
+  plateRim.position.set(0, 0, -0.035);
+  g.add(plateRim);
+
+  // Горизонтальный кронштейн
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.38, 8), MAT_IRON);
+  arm.rotation.x = Math.PI / 2;
+  arm.position.set(0, -0.04, 0.19);
+  g.add(arm);
+
+  // Изогнутый завиток (имитация) — маленький цилиндр под углом
+  const curl = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.18, 6), MAT_IRON);
+  curl.rotation.x = Math.PI / 2 - 0.5;
+  curl.position.set(0, 0.04, 0.08);
+  g.add(curl);
+
+  // Чашечка под свечу
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.025, 0.055, 10), MAT_GOLD2);
+  cup.position.set(0, -0.04, 0.385);
+  g.add(cup);
+
+  // Свеча
+  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.14, 8), MAT_CANDLE);
+  candle.position.set(0, 0.025, 0.385);
+  g.add(candle);
+
+  // Пламя (emissive шар)
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), MAT_FLAME);
+  flame.scale.y = 1.55;
+  flame.position.set(0, 0.115, 0.385);
+  g.add(flame);
+
+  // Поворот группы: локальный +Z → направление в зал (nx, 0, nz)
+  g.rotation.y = Math.atan2(nx, nz);
+  g.position.set(x, y, z);
+  scene.add(g);
+  // Свет от свечи убран ради производительности — пламя светится через emissive
+}
+
+// ── Расстановка декора ───────────────────────
+
+// НАСТЕННЫЕ ПОДСВЕЧНИКИ — выровнены по пилястрам (2-й и 5-й из 6)
+// Для всех галерей W=18м: step=3.6, cx=±19 или ±37
+// Пилястра [1] = cx−5.4, Пилястра [4] = cx+5.4
+
+// Северная галерея (z: -28..-10, cx=-19)  → пилястры на z=-24.4 и z=-13.6
+makeSconce( 7.94, 2.3, -24.4, -1,  0);
+makeSconce( 7.94, 2.3, -13.6, -1,  0);
+makeSconce(-7.94, 2.3, -24.4,  1,  0);
+makeSconce(-7.94, 2.3, -13.6,  1,  0);
+
+// Южная галерея (z: 10..28, cx=19)  → пилястры на z=13.6 и z=24.4
+makeSconce( 7.94, 2.3,  13.6, -1,  0);
+makeSconce( 7.94, 2.3,  24.4, -1,  0);
+makeSconce(-7.94, 2.3,  13.6,  1,  0);
+makeSconce(-7.94, 2.3,  24.4,  1,  0);
+
+// Восточная галерея (x: 10..28, cx=19)  → пилястры на x=13.6 и x=24.4
+makeSconce( 13.6, 2.3, -7.94,  0,  1);
+makeSconce( 24.4, 2.3, -7.94,  0,  1);
+makeSconce( 13.6, 2.3,  7.94,  0, -1);
+makeSconce( 24.4, 2.3,  7.94,  0, -1);
+
+// Западная галерея (x: -28..-10, cx=-19)  → пилястры на x=-24.4 и x=-13.6
+makeSconce(-24.4, 2.3, -7.94,  0,  1);
+makeSconce(-13.6, 2.3, -7.94,  0,  1);
+makeSconce(-24.4, 2.3,  7.94,  0, -1);
+makeSconce(-13.6, 2.3,  7.94,  0, -1);
+
+// Северный зал (z: -46..-28, cx=-37)  → пилястры на z=-42.4 и z=-31.6
+makeSconce( 7.94, 2.3, -42.4, -1,  0);
+makeSconce( 7.94, 2.3, -31.6, -1,  0);
+makeSconce(-7.94, 2.3, -42.4,  1,  0);
+makeSconce(-7.94, 2.3, -31.6,  1,  0);
+
+// Южный зал (z: 28..46, cx=37)  → пилястры на z=31.6 и z=42.4
+makeSconce( 7.94, 2.3,  31.6, -1,  0);
+makeSconce( 7.94, 2.3,  42.4, -1,  0);
+makeSconce(-7.94, 2.3,  31.6,  1,  0);
+makeSconce(-7.94, 2.3,  42.4,  1,  0);
+
+// Восточный зал (x: 28..46, cx=37)  → пилястры на x=31.6 и x=42.4
+makeSconce( 31.6, 2.3, -7.94,  0,  1);
+makeSconce( 42.4, 2.3, -7.94,  0,  1);
+makeSconce( 31.6, 2.3,  7.94,  0, -1);
+makeSconce( 42.4, 2.3,  7.94,  0, -1);
+
+// Западный зал (x: -46..-28, cx=-37)  → пилястры на x=-42.4 и x=-31.6
+makeSconce(-42.4, 2.3, -7.94,  0,  1);
+makeSconce(-31.6, 2.3, -7.94,  0,  1);
+makeSconce(-42.4, 2.3,  7.94,  0, -1);
+makeSconce(-31.6, 2.3,  7.94,  0, -1);
+
+// ═══════════════════════════════════════════
+// МАРКЕРЫ РАЗМЕЩЕНИЯ (крестики на стенах)
+// D=0.02м от стены; картины размещаются на 0.095м → глубина скрывает крест
+// Позиции = центры секций между пилястрами (шаг 3.6м, галереи W=18м)
+// ═══════════════════════════════════════════
+(function() {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xc8a84b });
+  const Y = 1.6;   // высота центра картины
+  const D = 0.02;  // отступ от плоскости стены
+  const PI = Math.PI, HPI = Math.PI / 2;
+
+  // mk(x, y, z, ry) — крестик из двух перпендикулярных плашек
+  function mk(x, y, z, ry) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.022), mat)); // горизонталь
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.022, 0.17), mat)); // вертикаль
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    scene.add(g);
+  }
+
+  // ───────────────────────────────────────────
+  // ГЛАВНЫЙ ЗАЛ  — Тема 1 (7 картин)
+  // Секции смещены от дверей: x = ±3.7 (левая/правая от арки)
+  // ───────────────────────────────────────────
+  // Северная стена z=-10  facingIn=+1  ry=0
+  mk(-3.7, Y, -10+D,   0);  mk( 3.7, Y, -10+D,   0);
+  // Южная стена   z=+10  facingIn=-1  ry=PI
+  mk(-3.7, Y,  10-D,  PI);  mk( 3.7, Y,  10-D,  PI);
+  // Восточная     x=+10  facingIn=-1  ry=-HPI
+  mk( 10-D, Y, -3.7, -HPI); mk( 10-D, Y,  3.7, -HPI);
+  // Западная      x=-10  facingIn=+1  ry=+HPI  (1 картина)
+  mk(-10+D, Y, -3.7,  HPI);
+
+  // ───────────────────────────────────────────
+  // ВОСТОЧНАЯ ГАЛЕРЕЯ  — Тема 2 (16 картин)
+  // x0=10 x1=28  z0=-8 z1=8
+  // Длинные стены W=18: секции cx=19 ± step*n, step=3.6
+  // z сторон: -7.98 / +7.98
+  // ───────────────────────────────────────────
+  // Северная z=-8  facingIn=+1  ry=0
+  mk(11.8,Y,-8+D,0); mk(15.4,Y,-8+D,0); mk(19.0,Y,-8+D,0);
+  mk(22.6,Y,-8+D,0); mk(26.2,Y,-8+D,0);
+  // Южная z=+8  facingIn=-1  ry=PI
+  mk(11.8,Y, 8-D,PI); mk(15.4,Y, 8-D,PI); mk(19.0,Y, 8-D,PI);
+  mk(22.6,Y, 8-D,PI); mk(26.2,Y, 8-D,PI);
+  // Дальняя x=28  facingIn=-1  ry=-HPI  (дверь в Восточный зал → 4 бок.)
+  mk(28-D,Y,-6.4,-HPI); mk(28-D,Y,-3.2,-HPI);
+  mk(28-D,Y, 3.2,-HPI); mk(28-D,Y, 6.4,-HPI);
+  // Входная x=10  facingIn=+1  ry=+HPI  (2 у дверей)
+  mk(10+D,Y,-3.2, HPI); mk(10+D,Y, 3.2, HPI);
+
+  // ───────────────────────────────────────────
+  // СЕВЕРНАЯ ГАЛЕРЕЯ  — Тема 3а (17 картин)
+  // x0=-8 x1=8  z0=-28 z1=-10
+  // Длинные стены W=18: cx=-19, секции: -26.2 -22.6 -19.0 -15.4 -11.8
+  // ───────────────────────────────────────────
+  // Восточная x=+8  facingIn=-1  ry=-HPI
+  mk(8-D,Y,-26.2,-HPI); mk(8-D,Y,-22.6,-HPI); mk(8-D,Y,-19.0,-HPI);
+  mk(8-D,Y,-15.4,-HPI); mk(8-D,Y,-11.8,-HPI);
+  // Западная  x=-8  facingIn=+1  ry=+HPI
+  mk(-8+D,Y,-26.2,HPI); mk(-8+D,Y,-22.6,HPI); mk(-8+D,Y,-19.0,HPI);
+  mk(-8+D,Y,-15.4,HPI); mk(-8+D,Y,-11.8,HPI);
+  // Южная z=-10  facingIn=-1  ry=PI  (дверь → 4 бок.)
+  mk(-6.4,Y,-10-D,PI); mk(-3.2,Y,-10-D,PI);
+  mk( 3.2,Y,-10-D,PI); mk( 6.4,Y,-10-D,PI);
+  // Северная z=-28  facingIn=+1  ry=0  (дверь в Северный зал → 3)
+  mk(-6.4,Y,-28+D,0); mk(-3.2,Y,-28+D,0); mk( 3.2,Y,-28+D,0);
+
+  // ───────────────────────────────────────────
+  // СЕВЕРНЫЙ ЗАЛ  — Тема 3б (17 картин)
+  // x0=-8 x1=8  z0=-46 z1=-28
+  // cx=-37, секции: -44.2 -40.6 -37.0 -33.4 -29.8
+  // ───────────────────────────────────────────
+  // Восточная x=+8  facingIn=-1  ry=-HPI
+  mk(8-D,Y,-44.2,-HPI); mk(8-D,Y,-40.6,-HPI); mk(8-D,Y,-37.0,-HPI);
+  mk(8-D,Y,-33.4,-HPI); mk(8-D,Y,-29.8,-HPI);
+  // Западная  x=-8  facingIn=+1  ry=+HPI
+  mk(-8+D,Y,-44.2,HPI); mk(-8+D,Y,-40.6,HPI); mk(-8+D,Y,-37.0,HPI);
+  mk(-8+D,Y,-33.4,HPI); mk(-8+D,Y,-29.8,HPI);
+  // Южная z=-28  facingIn=-1  ry=PI  (дверь → 4 бок.)
+  mk(-6.4,Y,-28-D,PI); mk(-3.2,Y,-28-D,PI);
+  mk( 3.2,Y,-28-D,PI); mk( 6.4,Y,-28-D,PI);
+  // Глухая северная z=-46  facingIn=+1  ry=0  (3 в центре)
+  mk(-6.0,Y,-46+D,0); mk(-2.0,Y,-46+D,0); mk( 6.0,Y,-46+D,0);
+
+  // ───────────────────────────────────────────
+  // ЮЖНАЯ ГАЛЕРЕЯ  — Тема 5а (18 картин)
+  // x0=-8 x1=8  z0=10 z1=28
+  // cx=19, секции: 11.8 15.4 19.0 22.6 26.2
+  // ───────────────────────────────────────────
+  // Восточная x=+8  facingIn=-1  ry=-HPI
+  mk(8-D,Y,11.8,-HPI); mk(8-D,Y,15.4,-HPI); mk(8-D,Y,19.0,-HPI);
+  mk(8-D,Y,22.6,-HPI); mk(8-D,Y,26.2,-HPI);
+  // Западная  x=-8  facingIn=+1  ry=+HPI
+  mk(-8+D,Y,11.8,HPI); mk(-8+D,Y,15.4,HPI); mk(-8+D,Y,19.0,HPI);
+  mk(-8+D,Y,22.6,HPI); mk(-8+D,Y,26.2,HPI);
+  // Северная z=10  facingIn=+1  ry=0  (дверь → 4 бок.)
+  mk(-6.4,Y,10+D,0); mk(-3.2,Y,10+D,0);
+  mk( 3.2,Y,10+D,0); mk( 6.4,Y,10+D,0);
+  // Южная z=28  facingIn=-1  ry=PI  (дверь в Южный зал → 4)
+  mk(-6.4,Y,28-D,PI); mk(-3.2,Y,28-D,PI);
+  mk( 3.2,Y,28-D,PI); mk( 6.4,Y,28-D,PI);
+
+  // ───────────────────────────────────────────
+  // ЮЖНЫЙ ЗАЛ  — Тема 5б (17 картин)
+  // x0=-8 x1=8  z0=28 z1=46
+  // cx=37, секции: 29.8 33.4 37.0 40.6 44.2
+  // ───────────────────────────────────────────
+  // Восточная x=+8  facingIn=-1  ry=-HPI
+  mk(8-D,Y,29.8,-HPI); mk(8-D,Y,33.4,-HPI); mk(8-D,Y,37.0,-HPI);
+  mk(8-D,Y,40.6,-HPI); mk(8-D,Y,44.2,-HPI);
+  // Западная  x=-8  facingIn=+1  ry=+HPI
+  mk(-8+D,Y,29.8,HPI); mk(-8+D,Y,33.4,HPI); mk(-8+D,Y,37.0,HPI);
+  mk(-8+D,Y,40.6,HPI); mk(-8+D,Y,44.2,HPI);
+  // Северная z=28  facingIn=+1  ry=0  (дверь → 3)
+  mk(-3.2,Y,28+D,0); mk( 3.2,Y,28+D,0); mk( 6.4,Y,28+D,0);
+  // Глухая южная z=46  facingIn=-1  ry=PI  (4 по всей ширине)
+  mk(-6.0,Y,46-D,PI); mk(-2.0,Y,46-D,PI);
+  mk( 2.0,Y,46-D,PI); mk( 6.0,Y,46-D,PI);
+
+  // ───────────────────────────────────────────
+  // ЗАПАДНЫЙ ЗАЛ  — Тема 4 (6 картин)
+  // x0=-46 x1=-28  z0=-8 z1=8
+  // cx=-37, секции: -44.2 -40.6 -37.0 -33.4 -29.8
+  // Только 3 центральные на каждой длинной стене (6 всего)
+  // ───────────────────────────────────────────
+  // Северная z=-8  facingIn=+1  ry=0
+  mk(-40.6,Y,-8+D,0); mk(-37.0,Y,-8+D,0); mk(-33.4,Y,-8+D,0);
+  // Южная    z=+8  facingIn=-1  ry=PI  (2 картины — тема 5 ВОВ всего 5)
+  mk(-40.6,Y, 8-D,PI); mk(-37.0,Y, 8-D,PI);
+})();
+
+// ═══════════════════════════════════════════
+// СИСТЕМА КАРТИН
+// ═══════════════════════════════════════════
+const paintings = [];  // { data, group }
+const inventory = [];  // { url (dataURL), name }
+let selInv = -1;
+let placeMode = false;
+let pendPos = null, pendNorm = null, pendQuat = null;
+let ghostYOffset = 0;       // смещение высоты колесом
+let ghostRotated = false;   // флаг поворота 90° клавишей R
+let ghostHitNorm = null;    // нормаль стены, на которую смотрим
+let editIdx = -1;
+let infoOpen = false;
+let rootMode = false;
+
+const tLoader = new THREE.TextureLoader();
+
+// Призрак для предпросмотра размещения
+const ghost = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.7), MAT.ghost);
+ghost.visible = false;
+scene.add(ghost);
+const ghostFrame = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.9, 0.04), MAT.ghostFr);
+ghostFrame.visible = false;
+scene.add(ghostFrame);
+
+function setGhostSize(w, h) {
+  ghost.geometry.dispose();
+  ghost.geometry = new THREE.PlaneGeometry(w, h);
+  ghostFrame.geometry.dispose();
+  ghostFrame.geometry = new THREE.BoxGeometry(w + 0.18, h + 0.18, 0.04);
+}
+
+// Создать 3D-картину с рамкой
+function makePainting3D(data) {
+  const { imageUrl, width, height, position, rotation } = data;
+  const grp = new THREE.Group();
+
+  const tex = tLoader.load(imageUrl);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const canvas = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })
+  );
+  canvas.position.z = 0.025;
+  grp.add(canvas);
+
+  // Рамка — 4 бруска
+  const ft = 0.068, fd2 = 0.06;
+  [[width + ft * 2, ft, fd2, 0, height / 2 + ft / 2],
+   [width + ft * 2, ft, fd2, 0, -(height / 2 + ft / 2)],
+   [ft, height, fd2, -(width / 2 + ft / 2), 0],
+   [ft, height, fd2,  width / 2 + ft / 2,  0]
+  ].forEach(([bw, bh, bd, bx, by]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd + 0.04), MAT.frame);
+    b.position.set(bx, by, 0.01);
+    grp.add(b);
+  });
+
+  // Золотые края рамки
+  [[width + ft * 2 + 0.04, 0.03, 0.02, 0,  height / 2 + ft + 0.02],
+   [width + ft * 2 + 0.04, 0.03, 0.02, 0, -(height / 2 + ft + 0.02)],
+   [0.03, height + ft * 0.5, 0.02, -(width / 2 + ft + 0.01), 0],
+   [0.03, height + ft * 0.5, 0.02,  (width / 2 + ft + 0.01), 0]
+  ].forEach(([bw, bh, bd, bx, by]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), MAT.goldFr);
+    b.position.set(bx, by, 0.016);
+    grp.add(b);
+  });
+
+  grp.position.copy(position);
+  grp.rotation.copy(rotation);
+  grp.userData.isPainting = true;
+  scene.add(grp);
+  return grp;
+}
+
+function addPainting(data) {
+  const grp = makePainting3D(data);
+  paintings.push({ data, group: grp });
+}
+
+function removePainting(idx) {
+  if (idx < 0 || idx >= paintings.length) return;
+  const { group } = paintings[idx];
+  scene.remove(group);
+  group.traverse(c => { c.geometry?.dispose(); if (Array.isArray(c.material)) c.material.forEach(m => m.dispose()); else c.material?.dispose(); });
+  paintings.splice(idx, 1);
+}
+
+// ═══════════════════════════════════════════
+// PERSISTENCE — IndexedDB (лимит: сотни МБ, ~100 картин)
+// ═══════════════════════════════════════════
+const IDB_NAME = 'museum3_idb', IDB_VER = 1, IDB_KV = 'kv';
+const KEY_P = 'paintings', KEY_I = 'inventory';
+let _idb = null;
+
+function _dbOpen() {
+  if (_idb) return Promise.resolve(_idb);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(IDB_NAME, IDB_VER);
+    r.onupgradeneeded = e => e.target.result.createObjectStore(IDB_KV, { keyPath: 'k' });
+    r.onsuccess = e => { _idb = e.target.result; res(_idb); };
+    r.onerror   = () => rej(r.error);
+  });
+}
+async function _idbGet(key) {
+  const db = await _dbOpen();
+  return new Promise((res, rej) => {
+    const req = db.transaction(IDB_KV, 'readonly').objectStore(IDB_KV).get(key);
+    req.onsuccess = () => res(req.result?.v ?? null);
+    req.onerror   = () => rej(req.error);
+  });
+}
+async function _idbSet(key, val) {
+  const db = await _dbOpen();
+  return new Promise((res, rej) => {
+    const req = db.transaction(IDB_KV, 'readwrite').objectStore(IDB_KV).put({ k: key, v: val });
+    req.onsuccess = () => res();
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+async function savePaintings() {
+  const arr = paintings.map(p => ({
+    url: p.data.imageUrl,
+    title: p.data.title || '', author: p.data.author || '',
+    year: p.data.year || '', medium: p.data.medium || '',
+    desc: p.data.description || '',
+    w: p.data.width, h: p.data.height,
+    px: p.data.position.x, py: p.data.position.y, pz: p.data.position.z,
+    rx: p.data.rotation.x, ry: p.data.rotation.y, rz: p.data.rotation.z,
+  }));
+  await _idbSet(KEY_P, JSON.stringify(arr));
+}
+
+async function saveInventory() {
+  await _idbSet(KEY_I, JSON.stringify(inventory));
+}
+
+async function loadAll() {
+  // ── Однократная миграция из localStorage ──
+  try {
+    const lsI = localStorage.getItem('museum3_inventory');
+    const lsP = localStorage.getItem('museum3_paintings');
+    if (lsI) { await _idbSet(KEY_I, lsI); localStorage.removeItem('museum3_inventory'); }
+    if (lsP) { await _idbSet(KEY_P, lsP); localStorage.removeItem('museum3_paintings'); }
+  } catch(_) {}
+
+  const invRaw = await _idbGet(KEY_I);
+  if (invRaw) {
+    JSON.parse(invRaw).forEach(i => inventory.push(i));
+    renderInv();
+    updatePlaceBtn();
+  }
+  const pRaw = await _idbGet(KEY_P);
+  if (pRaw) {
+    JSON.parse(pRaw).forEach(d => addPainting({
+      imageUrl: d.url,
+      title: d.title, author: d.author,
+      year: d.year, medium: d.medium,
+      description: d.desc,
+      width: d.w, height: d.h,
+      position: new THREE.Vector3(d.px, d.py, d.pz),
+      rotation: new THREE.Euler(d.rx, d.ry, d.rz),
+    }));
+  }
+}
+
+function showNotice() {
+  const n = document.getElementById('store-notice');
+  n.style.display = 'block';
+  setTimeout(() => n.style.display = 'none', 4000);
+}
+
+// ═══════════════════════════════════════════
+// УПРАВЛЕНИЕ — используем e.code (не e.key!)
+// ═══════════════════════════════════════════
+const controls = new PointerLockControls(camera, renderer.domElement);
+const keys = new Set();
+document.addEventListener('keydown', e => {
+  keys.add(e.code);
+  // Игровые клавиши
+  if (controls.isLocked) {
+    if (e.code === 'Tab')   { e.preventDefault(); if (rootMode) togglePlaceMode(); }
+    if (e.code === 'KeyF')  { tryOpenInfo(); }
+    if (e.code === 'Space') { e.preventDefault(); tryPlace(); }
+    if (e.code === 'KeyQ' && placeMode) cycleInv(-1);
+    if (e.code === 'KeyE' && placeMode) cycleInv(+1);
+    if (e.code === 'KeyR' && placeMode) { ghostRotated = !ghostRotated; }
+  }
+});
+document.addEventListener('keyup', e => keys.delete(e.code));
+window.addEventListener('wheel', e => {
+  if (!placeMode) return;
+  e.preventDefault();
+  // Колесо = высота размещения; Shift+колесо = смена картины
+  if (e.shiftKey) {
+    cycleInv(e.deltaY > 0 ? 1 : -1);
+  } else {
+    ghostYOffset += e.deltaY > 0 ? -0.12 : 0.12;
+    ghostYOffset = Math.max(-3.0, Math.min(3.0, ghostYOffset));
+  }
+}, { passive: false });
+
+function cycleInv(dir) {
+  if (!inventory.length) return;
+  selInv = (selInv + dir + inventory.length) % inventory.length;
+  updateGhostTex();
+  renderInv();
+}
+
+// ═══════════════════════════════════════════
+// RAYCASTER
+// ═══════════════════════════════════════════
+const rc = new THREE.Raycaster();
+const CENTER = new THREE.Vector2(0, 0);
+
+function paintingMeshes() { return paintings.map(p => p.group.children[0]); }
+
+function lookAtPainting() {
+  rc.setFromCamera(CENTER, camera);
+  const hits = rc.intersectObjects(paintingMeshes(), false);
+  if (!hits.length) return -1;
+  return paintings.findIndex(p => p.group.children[0] === hits[0].object);
+}
+
+function lookAtWall() {
+  rc.setFromCamera(CENTER, camera);
+  const hits = rc.intersectObjects(wallColliders, false);
+  if (!hits.length) return null;
+  const hit = hits[0];
+  // face.normal — в локальном пространстве меша. Переводим в мировое.
+  hit.worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+  return hit;
+}
+
+// ═══════════════════════════════════════════
+// UI — ССЫЛКИ
+// ═══════════════════════════════════════════
+const $ss   = document.getElementById('start-screen');
+const $navUI= document.getElementById('nav-ui');
+const $nbtns= document.getElementById('nav-btns');
+const $cross= document.getElementById('crosshair');
+const $rn   = document.getElementById('room-name');
+const $pb   = document.getElementById('place-bar');
+const $ip   = document.getElementById('info-panel');
+const $ep   = document.getElementById('ed-panel');
+const $pd   = document.getElementById('pdialog');
+const $mmcv = document.getElementById('mm-canvas');
+const mmCtx = $mmcv.getContext('2d');
+
+// ═══════════════════════════════════════════
+// UI — INFO PANEL
+// ═══════════════════════════════════════════
+function openInfo(idx) {
+  editIdx = idx;
+  const d = paintings[idx].data;
+  const img = document.getElementById('info-art-img');
+  img.src = d.imageUrl;
+  img.style.display = 'block';
+  document.getElementById('i-title').textContent  = d.title  || 'Без названия';
+  document.getElementById('i-author').textContent = d.author || 'Неизвестный художник';
+  document.getElementById('i-year').textContent   = d.year   || '';
+  document.getElementById('i-medium').textContent = d.medium || '';
+  document.getElementById('i-desc').textContent   = d.description || '';
+  document.getElementById('info-view').style.display = '';
+  document.getElementById('info-edit').style.display = 'none';
+  document.getElementById('i-edit').style.display = '';
+  document.getElementById('i-save').style.display = 'none';
+  $ip.classList.add('open');
+  infoOpen = true;
+}
+
+function closeInfo() {
+  $ip.classList.remove('open');
+  infoOpen = false;
+  editIdx = -1;
+  if ($navUI.classList.contains('active')) setTimeout(() => { if (!infoOpen) controls.lock(); }, 220);
+}
+
+function enterEdit() {
+  if (editIdx < 0) return;
+  const d = paintings[editIdx].data;
+  document.getElementById('e-title').value  = d.title  || '';
+  document.getElementById('e-author').value = d.author || '';
+  document.getElementById('e-year').value   = d.year   || '';
+  document.getElementById('e-medium').value = d.medium || '';
+  document.getElementById('e-desc').value   = d.description || '';
+  document.getElementById('info-view').style.display = 'none';
+  document.getElementById('info-edit').style.display = '';
+  document.getElementById('i-edit').style.display = 'none';
+  document.getElementById('i-save').style.display = '';
+}
+
+// ═══════════════════════════════════════════
+// UI — ИНВЕНТАРЬ
+// ═══════════════════════════════════════════
+function renderInv() {
+  document.getElementById('inv-cnt').textContent = inventory.length;
+  const grid = document.getElementById('inv-grid');
+  grid.innerHTML = '';
+  inventory.forEach((item, i) => {
+    const div = document.createElement('div');
+    div.className = 'invitem' + (i === selInv ? ' sel' : '');
+    div.innerHTML = `<img src="${item.url}" alt=""><div class="invname">${item.name}</div><button class="invdel" data-i="${i}" title="Удалить">✕</button>`;
+    div.addEventListener('click', ev => {
+      if (ev.target.classList.contains('invdel')) {
+        const di = +ev.target.dataset.i;
+        inventory.splice(di, 1);
+        if (selInv === di) selInv = -1;
+        else if (selInv > di) selInv--;
+        saveInventory(); renderInv(); updatePlaceBtn(); return;
+      }
+      selInv = i; renderInv(); updatePlaceBtn();
+    });
+    grid.appendChild(div);
+  });
+}
+
+function updatePlaceBtn() {
+  document.getElementById('place-btn').disabled = selInv < 0;
+}
+
+function updateGhostTex() {
+  if (selInv >= 0) tLoader.load(inventory[selInv].url, tex => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    MAT.ghost.map = tex;
+    MAT.ghost.needsUpdate = true;
+  });
+}
+
+// ═══════════════════════════════════════════
+// РЕЖИМ РАЗМЕЩЕНИЯ
+// ═══════════════════════════════════════════
+function enterPlaceMode() {
+  if (selInv < 0) return;
+  placeMode = true;
+  $pb.classList.add('show');
+  $cross.classList.add('place');
+  updateGhostTex();
+  $ep.classList.remove('open');
+  controls.lock();
+}
+
+function exitPlaceMode() {
+  placeMode = false;
+  ghost.visible = false;
+  ghostFrame.visible = false;
+  $pb.classList.remove('show');
+  $cross.classList.remove('place');
+  ghostYOffset = 0;
+  ghostRotated = false;
+}
+
+function togglePlaceMode() {
+  if (placeMode) exitPlaceMode();
+  else if (selInv >= 0) enterPlaceMode();
+}
+
+function tryOpenInfo() {
+  const idx = lookAtPainting();
+  if (idx >= 0) { controls.unlock(); openInfo(idx); }
+}
+
+function tryPlace() {
+  if (!placeMode) return;
+  if (!ghost.visible) return;   // нет цели — ничего не делать
+  // Используем позицию призрака (уже учитывает ghostYOffset и поворот)
+  pendPos  = ghost.position.clone();
+  pendNorm = ghostHitNorm ? ghostHitNorm.clone() : new THREE.Vector3(0, 0, 1);
+  pendQuat = ghost.quaternion.clone();
+  document.getElementById('pd-prev').src = inventory[selInv]?.url || '';
+  $pd.classList.add('open');
+  controls.unlock();
+}
+
+// ═══════════════════════════════════════════
+// МИНИ-КАРТА
+// ═══════════════════════════════════════════
+function drawMinimap() {
+  const W = 150, S = 64; // S = масштаб (px за unit, при total span 60u)
+  const scale = W / 62;
+  const ox = W / 2, oz = W / 2;
+  mmCtx.clearRect(0, 0, W, W);
+  mmCtx.fillStyle = 'rgba(10,7,3,.92)';
+  mmCtx.fillRect(0, 0, W, W);
+
+  ROOMS.forEach(r => {
+    mmCtx.fillStyle = 'rgba(38,30,16,.9)';
+    mmCtx.fillRect(ox + r.x0 * scale, oz + r.z0 * scale, (r.x1 - r.x0) * scale, (r.z1 - r.z0) * scale);
+    mmCtx.strokeStyle = 'rgba(200,168,75,.22)';
+    mmCtx.lineWidth = 1;
+    mmCtx.strokeRect(ox + r.x0 * scale, oz + r.z0 * scale, (r.x1 - r.x0) * scale, (r.z1 - r.z0) * scale);
+  });
+
+  paintings.forEach(p => {
+    const pp = p.data.position;
+    mmCtx.fillStyle = 'rgba(200,168,75,.65)';
+    mmCtx.fillRect(ox + pp.x * scale - 2, oz + pp.z * scale - 2, 4, 4);
+  });
+
+  const px = ox + camera.position.x * scale, pz = oz + camera.position.z * scale;
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const ang = Math.atan2(dir.x, dir.z);
+  mmCtx.save();
+  mmCtx.translate(px, pz);
+  mmCtx.rotate(ang);
+  mmCtx.fillStyle = '#e8d090';
+  mmCtx.beginPath();
+  mmCtx.moveTo(0, -7);
+  mmCtx.lineTo(4, 5);
+  mmCtx.lineTo(-4, 5);
+  mmCtx.closePath();
+  mmCtx.fill();
+  mmCtx.restore();
+}
+
+function getCurrentRoom() {
+  const x = camera.position.x, z = camera.position.z;
+  return ROOMS.find(r => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+}
+
+// ═══════════════════════════════════════════
+// ОБРАБОТЧИКИ СОБЫТИЙ
+// ═══════════════════════════════════════════
+document.getElementById('enter-btn').addEventListener('click', () => {
+  $navUI.classList.add('active');
+  controls.lock();
+});
+
+controls.addEventListener('lock', () => {
+  $ss.classList.add('hidden');
+  $nbtns.classList.remove('show');
+});
+controls.addEventListener('unlock', () => {
+  $nbtns.classList.add('show');
+  ghost.visible = false;
+  ghostFrame.visible = false;
+});
+
+document.getElementById('exit-btn').addEventListener('click', () => {
+  // Убираем active ДО closeInfo — иначе её setTimeout попытается
+  // заново захватить указатель и вешает вкладку.
+  $navUI.classList.remove('active');
+  exitPlaceMode();
+  closeInfo();
+  $ep.classList.remove('open');
+  $ip.classList.remove('open');
+  infoOpen = false;
+  controls.unlock();
+  $ss.classList.remove('hidden');
+});
+
+document.getElementById('ed-toggle').addEventListener('click', () => {
+  $ep.classList.toggle('open');
+  $ip.classList.remove('open'); infoOpen = false;
+});
+
+document.getElementById('ed-close').addEventListener('click', () => {
+  $ep.classList.remove('open'); controls.lock();
+});
+
+document.getElementById('place-btn').addEventListener('click', enterPlaceMode);
+
+// Загрузка файлов (FileReader → dataURL для persistance)
+const fileIn = document.getElementById('file-in');
+fileIn.addEventListener('change', e => {
+  Array.from(e.target.files).forEach(readFile);
+  e.target.value = '';
+});
+
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    inventory.push({ url: ev.target.result, name: file.name.replace(/\.[^.]+$/, '') });
+    saveInventory(); renderInv(); updatePlaceBtn();
+  };
+  reader.readAsDataURL(file);
+}
+
+// Drag & drop
+const upzone = document.getElementById('upzone');
+upzone.addEventListener('dragover',  e => { e.preventDefault(); upzone.style.borderColor='#c8a84b'; });
+upzone.addEventListener('dragleave', () => { upzone.style.borderColor=''; });
+upzone.addEventListener('drop',      e => {
+  e.preventDefault(); upzone.style.borderColor='';
+  Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')).forEach(readFile);
+});
+
+// Клик на canvas (без PointerLock) — клик по картине
+renderer.domElement.addEventListener('click', e => {
+  if (controls.isLocked || !$navUI.classList.contains('active')) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  const my = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  rc.setFromCamera(new THREE.Vector2(mx, my), camera);
+  const hits = rc.intersectObjects(paintingMeshes(), false);
+  if (hits.length) {
+    const idx = paintings.findIndex(p => p.group.children[0] === hits[0].object);
+    if (idx >= 0) { $ep.classList.remove('open'); openInfo(idx); }
+  }
+});
+
+// Info panel кнопки
+document.getElementById('i-close').addEventListener('click', closeInfo);
+document.getElementById('i-edit').addEventListener('click', enterEdit);
+document.getElementById('i-save').addEventListener('click', () => {
+  if (editIdx < 0) return;
+  Object.assign(paintings[editIdx].data, {
+    title: document.getElementById('e-title').value,
+    author: document.getElementById('e-author').value,
+    year: document.getElementById('e-year').value,
+    medium: document.getElementById('e-medium').value,
+    description: document.getElementById('e-desc').value,
+  });
+  savePaintings();
+  openInfo(editIdx);
+});
+document.getElementById('i-del').addEventListener('click', () => {
+  if (editIdx < 0) return;
+  removePainting(editIdx); savePaintings();
+  closeInfo(); drawMinimap();
+});
+
+// Диалог размещения
+document.getElementById('pd-cancel').addEventListener('click', () => {
+  $pd.classList.remove('open');
+  pendPos = pendNorm = pendQuat = null;
+  controls.lock();
+});
+
+document.getElementById('pd-ok').addEventListener('click', () => {
+  if (!pendPos || !pendNorm) return;
+  let w = parseFloat(document.getElementById('pd-w').value) || 2.2;
+  let h = parseFloat(document.getElementById('pd-h').value) || 1.7;
+  const inv = inventory[selInv];
+  if (!inv) return;
+
+  // Используем кватернион призрака (уже содержит поворот и ориентацию к стене)
+  const q = pendQuat ? pendQuat.clone() : (() => {
+    const qq = new THREE.Quaternion();
+    qq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pendNorm);
+    return qq;
+  })();
+  const rot = new THREE.Euler().setFromQuaternion(q);
+
+  // Если картина повёрнута — меняем w/h местами
+  if (ghostRotated) { [w, h] = [h, w]; }
+
+  addPainting({
+    imageUrl: inv.url,
+    title: document.getElementById('pd-title').value || 'Без названия',
+    author: document.getElementById('pd-author').value || '',
+    year: document.getElementById('pd-year').value || '',
+    medium: document.getElementById('pd-medium').value || '',
+    description: document.getElementById('pd-desc').value || '',
+    width: w, height: h,
+    position: pendPos.clone(),   // позиция уже содержит правильную высоту
+    rotation: rot,
+  });
+  savePaintings();
+  $pd.classList.remove('open');
+  ['pd-title','pd-author','pd-year','pd-medium','pd-desc'].forEach(id => document.getElementById(id).value = '');
+  pendPos = pendNorm = pendQuat = null;
+  drawMinimap();
+  controls.lock();
+});
+
+// Resize
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ═══════════════════════════════════════════
+// ROOT РЕЖИМ
+// ═══════════════════════════════════════════
+const $rootBtn = document.getElementById('root-btn');
+const $rootDlg = document.getElementById('root-dialog');
+const $rootPwd = document.getElementById('root-pwd');
+const $rdError = document.getElementById('rd-error');
+
+function openRootDialog() {
+  $rootPwd.value = '';
+  $rdError.textContent = '';
+  $rootDlg.classList.add('open');
+  setTimeout(() => $rootPwd.focus(), 60);
+}
+
+function closeRootDialog() {
+  $rootDlg.classList.remove('open');
+}
+
+function activateRoot() {
+  rootMode = true;
+  document.body.classList.add('root-mode');
+  $rootBtn.classList.add('active');
+  $rootBtn.textContent = '🔓 Root';
+  closeRootDialog();
+}
+
+function deactivateRoot() {
+  rootMode = false;
+  document.body.classList.remove('root-mode');
+  $rootBtn.classList.remove('active');
+  $rootBtn.textContent = 'Root';
+  exitPlaceMode();
+}
+
+$rootBtn.addEventListener('click', () => {
+  if (rootMode) { deactivateRoot(); return; }
+  // Unlock controls if locked so dialog input works
+  if (controls.isLocked) controls.unlock();
+  openRootDialog();
+});
+
+document.getElementById('rd-cancel').addEventListener('click', () => {
+  closeRootDialog();
+  if ($navUI.classList.contains('active')) controls.lock();
+});
+
+document.getElementById('rd-ok').addEventListener('click', checkRootPwd);
+$rootPwd.addEventListener('keydown', e => { if (e.code === 'Enter') checkRootPwd(); });
+
+function checkRootPwd() {
+  if ($rootPwd.value === 'Xh0-ur7-56') {
+    activateRoot();
+    if ($navUI.classList.contains('active')) controls.lock();
+  } else {
+    $rdError.textContent = 'Неверный пароль';
+    $rootPwd.value = '';
+    $rootPwd.focus();
+  }
+}
+
+// ═══════════════════════════════════════════
+// ЗАГРУЗКА СОХРАНЁННЫХ ДАННЫХ
+// ═══════════════════════════════════════════
+loadAll();
+
+// ═══════════════════════════════════════════
+// ИГРОВОЙ ЦИКЛ
+// ═══════════════════════════════════════════
+const clock = new THREE.Clock();
+let _mmFrame = 0; // счётчик для ограничения частоты перерисовки мини-карты
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+
+  if (controls.isLocked) {
+    // ── Движение (WASD + стрелки через e.code) ──
+    const spd = SPD * dt;
+    const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    right.crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+
+    const mv = new THREE.Vector3();
+    if (keys.has('KeyW') || keys.has('ArrowUp'))    mv.add(fwd);
+    if (keys.has('KeyS') || keys.has('ArrowDown'))  mv.sub(fwd);
+    if (keys.has('KeyD') || keys.has('ArrowRight')) mv.add(right);
+    if (keys.has('KeyA') || keys.has('ArrowLeft'))  mv.sub(right);
+    if (mv.lengthSq() > 0) mv.normalize().multiplyScalar(spd);
+
+    const nx = camera.position.x + mv.x;
+    const nz = camera.position.z + mv.z;
+    if (validPos(nx, camera.position.z)) camera.position.x = nx;
+    if (validPos(camera.position.x, nz)) camera.position.z = nz;
+    camera.position.y = EYE_H;
+
+    // ── Название зала ──
+    const rm = getCurrentRoom();
+    if (rm) $rn.textContent = rm.name;
+
+    // ── Режим размещения: призрак ──
+    if (placeMode) {
+      const hit = lookAtWall();
+      if (hit) {
+        const wn = hit.worldNormal;          // мировая нормаль стены
+        ghostHitNorm = wn.clone();
+        const p = hit.point.clone();
+        p.addScaledVector(wn, 0.07);         // чуть перед стеной
+        // Используем реальную Y точки прицела + смещение колесом
+        p.y = Math.max(0.2, hit.point.y + ghostYOffset);
+
+        const q = new THREE.Quaternion();
+        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), wn);
+        // R: поворот 90° вокруг мировой нормали стены
+        if (ghostRotated) {
+          const rotQ = new THREE.Quaternion().setFromAxisAngle(wn, Math.PI / 2);
+          q.premultiply(rotQ);
+        }
+        ghost.position.copy(p);
+        ghost.quaternion.copy(q);
+        ghostFrame.position.copy(p);
+        ghostFrame.quaternion.copy(q);
+        ghost.visible = ghostFrame.visible = true;
+      } else {
+        ghostHitNorm = null;
+        ghost.visible = ghostFrame.visible = false;
+      }
+    } else {
+      // ── Подсветка прицела на картине ──
+      if (lookAtPainting() >= 0) $cross.classList.add('on-art');
+      else $cross.classList.remove('on-art');
+    }
+
+    if (++_mmFrame % 3 === 0) drawMinimap(); // перерисовка каждые 3 кадра
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
