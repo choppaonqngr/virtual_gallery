@@ -224,6 +224,10 @@ body.root-mode .root-only{display:inline-flex!important}
   </div>
   <div class="edfooter">
     <button class="edbtn pri" id="place-btn" disabled>➤ Разместить выбранную</button>
+    <div style="height:1px;background:rgba(200,168,75,.1);flex-shrink:0;margin:2px 0"></div>
+    <button class="edbtn" id="export-btn">↓ Экспорт галереи</button>
+    <button class="edbtn" id="import-btn">↑ Импорт галереи</button>
+    <input type="file" id="import-in" accept=".json" style="display:none">
     <button class="edbtn" id="ed-close">Закрыть редактор</button>
   </div>
 </div>
@@ -1073,9 +1077,7 @@ async function loadAll() {
 }
 
 function showNotice() {
-  const n = document.getElementById('store-notice');
-  n.style.display = 'block';
-  setTimeout(() => n.style.display = 'none', 4000);
+  showToast('Ошибка сохранения — файл слишком большой', false);
 }
 
 // ═══════════════════════════════════════════
@@ -1540,6 +1542,86 @@ function checkRootPwd() {
     $rootPwd.focus();
   }
 }
+
+// ═══════════════════════════════════════════
+// ЭКСПОРТ / ИМПОРТ
+// ═══════════════════════════════════════════
+
+// Вспомогательный тост (зелёный — успех, красный — ошибка)
+function showToast(msg, ok = true) {
+  const n = document.getElementById('store-notice');
+  n.textContent = msg;
+  n.style.background = ok ? 'rgba(40,140,80,.92)' : 'rgba(180,55,55,.88)';
+  n.style.display = 'block';
+  setTimeout(() => { n.style.display = 'none'; n.style.background = ''; }, 4500);
+}
+
+// Экспорт: читаем IndexedDB → собираем JSON → скачиваем файл
+document.getElementById('export-btn').addEventListener('click', async () => {
+  const invRaw = await _idbGet(KEY_I) || '[]';
+  const pRaw   = await _idbGet(KEY_P) || '[]';
+  const payload = JSON.stringify({
+    v: 1,
+    date: new Date().toISOString().slice(0, 10),
+    inventory: JSON.parse(invRaw),
+    paintings:  JSON.parse(pRaw),
+  }, null, 0); // без отступов — компактнее
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+  a.download = `gallery_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// Импорт: выбираем файл → читаем → перезаписываем IndexedDB → перезагружаем сцену
+document.getElementById('import-btn').addEventListener('click', () => {
+  document.getElementById('import-in').click();
+});
+
+document.getElementById('import-in').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = ''; // сбросить input для повторного выбора
+
+  if (!confirm('Импорт заменит все текущие картины и коллекцию. Продолжить?')) return;
+
+  try {
+    const data = JSON.parse(await file.text());
+    const inv = Array.isArray(data.inventory) ? data.inventory : [];
+    const pnt = Array.isArray(data.paintings)  ? data.paintings  : [];
+
+    // Записываем в IndexedDB
+    await _idbSet(KEY_I, JSON.stringify(inv));
+    await _idbSet(KEY_P, JSON.stringify(pnt));
+
+    // Очищаем сцену
+    while (paintings.length) removePainting(0);
+    inventory.length = 0;
+    selInv = -1;
+
+    // Загружаем коллекцию
+    inv.forEach(i => inventory.push(i));
+    renderInv();
+    updatePlaceBtn();
+
+    // Загружаем размещённые картины
+    pnt.forEach(d => addPainting({
+      imageUrl: d.url,
+      title: d.title,  author: d.author,
+      year:  d.year,   medium: d.medium,
+      description: d.desc,
+      width: d.w,  height: d.h,
+      position: new THREE.Vector3(d.px, d.py, d.pz),
+      rotation: new THREE.Euler(d.rx, d.ry, d.rz),
+    }));
+
+    drawMinimap();
+    showToast(`Импорт выполнен: ${inv.length} изобр., ${pnt.length} картин`);
+  } catch (err) {
+    showToast('Ошибка импорта: ' + err.message, false);
+  }
+});
 
 // ═══════════════════════════════════════════
 // ЗАГРУЗКА СОХРАНЁННЫХ ДАННЫХ
